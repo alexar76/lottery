@@ -178,8 +178,9 @@ def test_rpc_url_list_and_live_fallbacks():
     assert demo == ["http://chain:8545"]
     live = with_live_fallbacks(["https://mainnet.base.org"], True)
     assert live[0] == "https://mainnet.base.org"
-    assert "https://base-rpc.publicnode.com" in live
-    assert all(fb in live for fb in LIVE_FALLBACKS)
+    # Exact URL equality — not a substring host check (CodeQL py/incomplete-url-substring-sanitization).
+    assert any(url == "https://base-rpc.publicnode.com" for url in live)
+    assert frozenset(LIVE_FALLBACKS) <= frozenset(live)
 
 
 def test_publish_keeps_last_snapshot_on_rpc_blip():

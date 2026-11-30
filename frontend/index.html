@@ -714,7 +714,11 @@ window.A=A;
 
 const H={
   push(role,text){ const c=$('chat'),d=document.createElement('div'); d.style.textAlign=role==='u'?'right':'left'; d.style.margin='6px 0';
-    d.innerHTML=`<span style="display:inline-block;padding:8px 10px;border-radius:10px;background:${role==='u'?'rgba(56,224,255,.12)':'rgba(255,255,255,.05)'};max-width:85%">${text}</span>`; c.appendChild(d); c.scrollTop=c.scrollHeight; },
+    // textContent only — chat input must never reach innerHTML (CodeQL js/xss-through-dom).
+    const bubble=document.createElement('span');
+    bubble.style.cssText='display:inline-block;padding:8px 10px;border-radius:10px;max-width:85%;background:'+(role==='u'?'rgba(56,224,255,.12)':'rgba(255,255,255,.05)');
+    bubble.textContent=String(text==null?'':text);
+    d.appendChild(bubble); c.appendChild(d); c.scrollTop=c.scrollHeight; },
   answer(q){ q=q.toLowerCase(); let best=null,sc=0; for(const e of KB){ const s=e.k.reduce((a,k)=>a+(q.includes(k)?1:0),0); if(s>sc){sc=s;best=e;} } return sc>0?best.a:HELP_FALLBACK; },
   ask(text){ const inp=$('chatIn'); const q=text||inp.value.trim(); if(!q)return; inp.value=''; H.push('u',q); setTimeout(()=>H.push('a',H.answer(q)),160); }
 };
