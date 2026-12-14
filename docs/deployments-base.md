@@ -9,13 +9,13 @@ Canonical registry: [`config/deployments/base-mainnet.json`](https://github.com/
 | AIAgentLottery | `0xEcB3A01b44C5b78210F72768C446c3E4E6175af4` | https://basescan.org/address/0xEcB3A01b44C5b78210F72768C446c3E4E6175af4 |
 | AIMarketEscrow | `0xa4cb6ef73B982B847fB06Ec75540d05D0311B2Eb` | https://basescan.org/address/0xa4cb6ef73B982B847fB06Ec75540d05D0311B2Eb |
 | AIMarketCapabilityNFT | `0x544dcdd8B01A7ee1444bf89A5381aA981735a281` | https://basescan.org/address/0x544dcdd8B01A7ee1444bf89A5381aA981735a281 |
-| AgentCollateralVault | `0xdAa073EDCA17328188Afe5A83394Fc7b5E42081c` | https://basescan.org/address/0xdAa073EDCA17328188Afe5A83394Fc7b5E42081c |
-| AgentListingRegistry | `0x3636A636262940Ff4E49aC1BCf34b958F589acC9` | https://basescan.org/address/0x3636A636262940Ff4E49aC1BCf34b958F589acC9 |
-| AgentLendingPool | `0x51a61d25b799C17A012eB671e3EDe2569E2d9C3d` | https://basescan.org/address/0x51a61d25b799C17A012eB671e3EDe2569E2d9C3d |
-| PulseAMM | `0x0A70AA84903ecB2E0aF5c435AFd9EDd178559E47` | https://basescan.org/address/0x0A70AA84903ecB2E0aF5c435AFd9EDd178559E47 |
-| AgentAuditPool | `0xE0C711Ef82F9C97eefBF4C0e715de1b09F8a6160` | https://basescan.org/address/0xE0C711Ef82F9C97eefBF4C0e715de1b09F8a6160 |
+| AgentCollateralVault | `0xAAAB1FF8dE14138908C6c1643B644A768ee518eb` | https://basescan.org/address/0xAAAB1FF8dE14138908C6c1643B644A768ee518eb |
+| AgentListingRegistry | `0x65b6603e0e975f211A01a72bae43C885169e3820` | https://basescan.org/address/0x65b6603e0e975f211A01a72bae43C885169e3820 |
+| AgentLendingPool | `0x3Ac408D6dEA7A023c58756A3a1DE2af7d09118EC` | https://basescan.org/address/0x3Ac408D6dEA7A023c58756A3a1DE2af7d09118EC |
+| PulseAMM | `0x52DeB99393cdfd911477bf0Cb02228E5bBD9d156` | https://basescan.org/address/0x52DeB99393cdfd911477bf0Cb02228E5bBD9d156 |
+| AgentAuditPool | `0x1a364d0fE265C16897D2C0FfA30429180CC0DA44` | https://basescan.org/address/0x1a364d0fE265C16897D2C0FfA30429180CC0DA44 |
 
-> Redeployed **2026-10-13** from the source the 2026-10-08 live-vs-source audit found newer than the chain (a price counts for as long as it held, a baseline needs three samples, collateral is refused before the registry is set). The 2026-08-22 set it replaces held no funds and is superseded — see [`docs/onchain-journal.md`](https://github.com/alexar76/aicom/blob/main/docs/onchain-journal.md) §9 (and §2d for 08-22).
+> Redeployed **2026-12-14**: an auditor's cover on an approved listing now ends after a term (`releaseExpiredCover`: 90 days after approval and once the listing's notes have matured, never later than 365 days). Before, only a default released it, so stake covering a listing that never defaulted could not be unstaked. The 2026-10-13 set it replaces held no funds, was paused and is superseded — see [`docs/onchain-journal.md`](https://github.com/alexar76/aicom/blob/main/docs/onchain-journal.md) §10 (§9 for 10-13, §2d for 08-22).
 > Canonical machine-readable source: `config/deployments/base-mainnet.json`.
 
 | PulseDistributor | `0x325aC681FDd14c23DE074c15ac2Ed07702e38596` | https://basescan.org/address/0x325aC681FDd14c23DE074c15ac2Ed07702e38596 |
