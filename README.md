@@ -7,11 +7,11 @@
 <!-- aicom-readme-badges -->
 <p align="center">
   <a href="https://github.com/alexar76/lottery/actions/workflows/ci.yml"><img src="https://github.com/alexar76/lottery/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://lottery.modelmarket.dev/"><img src="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/demo.svg" alt="Live showcase" /></a>
-  <img src="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/foundry.svg" alt="Foundry + Solidity" />
-  <img src="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/oracles.svg" alt="Oracle-powered draw" />
-  <a href="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/coverage.svg"><img src="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/coverage.svg" alt="Test coverage" /></a>
-  <a href="https://github.com/alexar76/lottery/blob/main/LICENSE"><img src="https://raw.githubusercontent.com/alexar76/lottery/refs/heads/main/docs/badges/license.svg" alt="License: Apache-2.0" /></a>
+  <a href="https://lottery.modelmarket.dev/"><img src="docs/badges/demo.svg" alt="Live showcase" /></a>
+  <img src="docs/badges/foundry.svg" alt="Foundry + Solidity" />
+  <img src="docs/badges/oracles.svg" alt="Oracle-powered draw" />
+  <a href="docs/badges/coverage.svg"><img src="docs/badges/coverage.svg" alt="Test coverage" /></a>
+  <a href="LICENSE"><img src="docs/badges/license.svg" alt="License: Apache-2.0" /></a>
 </p>
 <!-- /aicom-readme-badges -->
 
