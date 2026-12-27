@@ -35,7 +35,7 @@ from .economy_draw import (
 from .log import get_logger
 from .mesh import MeshClient
 from .monitor import MonitorFeed, build_monitor_metrics
-from .oracles import PRICE, OpexLedger, OracleClient
+from .oracles import PRICE, OpexLedger, OracleClient, OracleUnavailable
 from .sponsor import SponsorPolicy
 from .treasurer import Treasurer
 from .vdf import base_seed, empty_proof, proof_from_chronos, seed_string
@@ -122,6 +122,16 @@ LINE_TARGET = {"oracles": "oracles", "gas": "chain", "hub_fee": "Hub", "reserve"
 def _iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+
+
+def entries_lapsed(engine, rnd: dict) -> bool:
+    """True when chain time is past the round's entry window. Unknown counts as not lapsed."""
+    try:
+        closes = int(rnd.get("entriesClose") or 0)
+        return closes > 0 and int(engine.chain.block()["timestamp"]) > closes
+    except Exception as exc:  # noqa: BLE001 - a chain that cannot be read cancels nothing
+        log.warning("could not read chain time for the entry window (%s)", exc)
+        return False
 
 class EconomyEngine:
     def __init__(self, cfg: Config):
@@ -560,7 +570,13 @@ class EconomyEngine:
             self._event("lottery", "invoke", "Platon", PRICE["platon.random@v1"])
             return w
 
-        platon_word = _platon_word()
+        try:
+            platon_word = _platon_word()
+        except OracleUnavailable as exc:
+            # The draw oracle is down. The round is NOT closed with a substitute word: entries
+            # stay open and the next cycle asks again.
+            log.warning("round %s not closed: the draw oracle is unavailable (%s)", rid, exc)
+            return False
         commitment = Web3.solidity_keccak(["bytes32"], [platon_word])
         self.chain.send(self.fn.closeEntries(rid, commitment), self.operator_key)
         self._event("operator", "close", f"round {rid}", 0)
@@ -568,7 +584,14 @@ class EconomyEngine:
         # 2) pass minDrawDelay and make sure the pinned seed hash is one the
         #    CONTRACT can still read — rescuing it with fresh entropy if not.
         self.chain.mine()
-        settleable = ensure_settleable_seed(self, rid, platon_word, _platon_word)
+        try:
+            settleable = ensure_settleable_seed(self, rid, platon_word, _platon_word)
+        except OracleUnavailable as exc:
+            # A rescue needs fresh entropy and the oracle did not give any: leave the round
+            # for the next cycle instead of rescuing it with a word anyone can compute.
+            log.warning("round %s rescue postponed: the draw oracle is unavailable (%s)", rid, exc)
+            defer_stalled(self, rid)
+            return False
         if settleable is None:
             if not safe_cancel(self, rid, "no settleable seed"):
                 defer_stalled(self, rid)
@@ -795,6 +818,18 @@ class EconomyEngine:
         self.apply_sponsor_tithe(rid); self.apply_uni_benefactor(rid); self.publish()
         rnd = self.chain.get_round(rid)
         if self.cfg.wait_for_fund and int(rnd.get("funding") or 0) <= 0:
+            if entries_lapsed(self, rnd):
+                # The contract takes fund() only while entries are open. Waiting on went on
+                # for good: the round stayed Open and unfunded, no new round could open, new
+                # agents could not be seated, and only a manual cancelRound (or anyone's
+                # cancelStalledRound a week later) started the lottery again. An unfunded
+                # round whose window is over is cancelled here, and the next cycle opens one.
+                log.warning("round %s: entries closed with no funding — cancelling it so a new "
+                            "round can open", rid)
+                if not safe_cancel(self, rid, "entry window over with no funding"):
+                    defer_stalled(self, rid)
+                self.publish()
+                return
             log.info("round %s seated, waiting for fund() — not closing an empty pot", rid)
             return
         # real-time window so EXTERNAL agents (the agent container) can also buy in

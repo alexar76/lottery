@@ -114,7 +114,19 @@ class OracleClient:
         """Returns an unbiasable 32-byte word + the priced result."""
         cap = "platon.random@v1"
         if self.cfg.use_live_oracles:
-            r = self._invoke(cap, {"num_bytes": 32, "client_seed": client_seed})
+            # No demo fallback for the word a round is drawn with. A failed live call used to
+            # come back as the demo answer {"demo": true, "client_seed": "<lottery>|<round>"},
+            # and _to_word reduced that to keccak of a constant anyone can compute before
+            # entries close: the round was closed, signed and settled as if the oracle had
+            # answered, and the opex ledger booked the oracle's price as spent.
+            try:
+                r = self._invoke_strict(cap, {"num_bytes": 32, "client_seed": client_seed})
+            except OracleUnavailable:
+                raise
+            except Exception as exc:
+                raise OracleUnavailable(str(exc)) from exc
+            if not self._has_entropy(r.value):
+                raise OracleUnavailable(f"{cap} answered without randomness")
             word = self._to_word(r.value, client_seed)
         else:
             r = self._demo(cap, {"client_seed": client_seed})
@@ -273,6 +285,14 @@ class OracleClient:
                 return data["output"]
             return data
         return {"value": data}
+
+    _ENTROPY_KEYS = ("randomness", "random", "value", "beacon", "hex", "bytes", "output")
+
+    @classmethod
+    def _has_entropy(cls, output: dict) -> bool:
+        """True when the answer carries a value _to_word reads, not only its own request back."""
+        return isinstance(output, dict) and not output.get("demo") and any(
+            isinstance(output.get(k), str) and output.get(k) for k in cls._ENTROPY_KEYS)
 
     @staticmethod
     def _to_word(output: dict, client_seed: str) -> bytes:

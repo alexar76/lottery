@@ -526,3 +526,164 @@ def test_a_round_left_drawing_by_an_earlier_process_is_taken_over(monkeypatch):
     assert ("cancel:9993", "0xoperator") in sent
     assert engine.stalled_rounds == []
     engine.open_round.assert_called_once()
+
+
+# ── the draw word comes from the oracle or the round is not closed (25 December 2026) ────────
+#
+# A failed live Platon call came back as the demo answer, and the word committed for the round
+# was keccak of a constant anyone can compute before entries close.
+
+def _live_oracles(answer):
+    """An OracleClient in live mode whose hub answers with `answer` (an exception is raised)."""
+    from ailottery_relayer.oracles import OpexLedger, OracleClient
+
+    cfg = SimpleNamespace(use_live_oracles=True, hub_url="https://hub.example", oracle_url="",
+                          payment_channel="")
+    client = OracleClient(cfg, OpexLedger())
+
+    class _Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return answer
+
+    def post(url, json=None, headers=None):
+        if isinstance(answer, Exception):
+            raise answer
+        return _Resp()
+
+    client._http = SimpleNamespace(post=post)
+    return client
+
+
+def test_a_failed_live_draw_call_raises_instead_of_returning_a_computable_word():
+    import pytest
+
+    from ailottery_relayer.oracles import OracleUnavailable
+
+    seed = "0xLottery|21"
+    with pytest.raises(OracleUnavailable):
+        _live_oracles(RuntimeError("timeout")).platon_random(seed)
+    # An answer that only hands the request back carries no randomness either.
+    for hollow in ({"result": {"demo": True, "num_bytes": 32, "client_seed": seed}},
+                   {"result": {"num_bytes": 32, "client_seed": seed}},
+                   {"result": {"demo": True, "randomness": "ab" * 32}}):
+        with pytest.raises(OracleUnavailable):
+            _live_oracles(hollow).platon_random(seed)
+    client = _live_oracles({"result": {"randomness": "ab" * 32}, "price_usd": 0.001})
+    word, result = client.platon_random(seed)
+    assert len(word) == 32 and result.source == "live-hub"
+    assert len(client.ledger.entries if hasattr(client.ledger, "entries") else [1]) >= 1
+
+
+def test_production_draw_does_not_close_a_round_when_the_draw_oracle_is_down():
+    from ailottery_relayer.oracles import OracleUnavailable
+
+    def down(seed):
+        raise OracleUnavailable("platon timed out")
+
+    engine, sent = _production_engine({
+        "participants_count": lambda rid: 2,
+        "get_round": lambda rid: _round(),
+    }, oracles=SimpleNamespace(platon_random=down, chronos_eval=lambda seed, d: (None, None)))
+    assert EconomyEngine.close_and_draw(engine, 22) is False
+    assert sent == [], "nothing was sent: entries stay open and the next cycle asks again"
+    assert engine.stalled_rounds == []
+
+
+def test_production_rescue_is_postponed_when_fresh_entropy_cannot_be_had():
+    from ailottery_relayer.oracles import OracleUnavailable
+
+    calls = []
+
+    def first_then_down(seed):
+        calls.append(seed)
+        if len(calls) > 1:
+            raise OracleUnavailable("platon timed out")
+        return b"\x02" * 32, None
+
+    engine, sent = _production_engine({
+        "participants_count": lambda rid: 2,
+        "get_round": lambda rid: _round(),
+        "seed_status": lambda b, head=None: "expired",     # the pinned seed hash is gone: rescue
+        "seed_blockhash": lambda b: b"\x00" * 32,
+        "cancel_allowed": lambda rid: False,
+        "onchain_vdf": lambda: True,
+        "reseed_count": lambda rid: 0,
+    }, oracles=SimpleNamespace(platon_random=first_then_down, chronos_eval=lambda seed, d: (None, None)))
+    assert EconomyEngine.close_and_draw(engine, 23) is False
+    assert not any(str(fn).startswith("cancel") for fn, _ in sent)
+    if len(calls) > 1:                                      # the rescue asked for fresh entropy
+        assert engine.stalled_rounds == [23]
+
+
+# ── an unfunded round whose entry window is over (25 December 2026) ─────────────────────────
+#
+# In live mode the relayer waits for fund() before closing a round. The contract takes fund()
+# only while entries are open, so past the window the wait had no end and no round opened again.
+
+def _waiting_engine(*, closes, now, funding=0, cancel_allowed=True):
+    from ailottery_relayer.abi import STATUS_OPEN
+
+    rnd = dict(_round(status=STATUS_OPEN), funding=funding, entriesClose=closes)
+    engine, sent = _production_engine({
+        "current_round_id": lambda: 31,
+        "get_round": lambda rid: rnd,
+        "block": lambda: {"number": HEAD, "timestamp": now},
+        "cancel_allowed": lambda rid: cancel_allowed,
+        "seconds_per_block": MagicMock(return_value=2),
+        "observed_seconds_per_block": MagicMock(return_value=2.0),
+    })
+    engine.cfg.wait_for_fund = True
+    engine.cfg.sell_window = 0
+    engine.stalled_rounds = []
+    for name in ("sell_tickets", "apply_sponsor_tithe", "apply_uni_benefactor", "publish", "settle", "open_round"):
+        setattr(engine, name, MagicMock())
+    engine.close_and_draw = MagicMock(return_value=False)
+    return engine, sent
+
+
+def _run(engine, monkeypatch):
+    import ailottery_relayer.economy as economy_mod
+
+    monkeypatch.setattr(economy_mod, "sweep_stalled_rounds", lambda e, rounds: list(rounds))
+    monkeypatch.setattr(economy_mod, "sweep_payouts", lambda e: None)
+    monkeypatch.setattr(economy_mod, "preflight_draw_window", lambda e: True)
+    EconomyEngine.run_one_round(engine)
+
+
+def test_an_unfunded_round_past_its_entry_window_is_cancelled(monkeypatch):
+    engine, sent = _waiting_engine(closes=1_700_000_000, now=1_700_003_600)
+    _run(engine, monkeypatch)
+    assert sent == [("cancel:31", "0xoperator")]
+    engine.close_and_draw.assert_not_called()
+
+
+def test_an_unfunded_round_inside_its_entry_window_still_waits(monkeypatch):
+    engine, sent = _waiting_engine(closes=1_700_003_600, now=1_700_000_000)
+    _run(engine, monkeypatch)
+    assert sent == []
+    engine.close_and_draw.assert_not_called()
+
+
+def test_a_funded_round_is_drawn_as_before(monkeypatch):
+    engine, sent = _waiting_engine(closes=1_700_000_000, now=1_700_003_600, funding=5)
+    _run(engine, monkeypatch)
+    assert sent == []
+    engine.close_and_draw.assert_called_once_with(31)
+
+
+def test_a_cancel_the_contract_refuses_is_queued_and_unknown_chain_time_cancels_nothing(monkeypatch):
+    engine, sent = _waiting_engine(closes=1_700_000_000, now=1_700_003_600, cancel_allowed=False)
+    _run(engine, monkeypatch)
+    assert sent == [] and engine.stalled_rounds == [31]
+
+    engine, sent = _waiting_engine(closes=1_700_000_000, now=1_700_003_600)
+
+    def unreadable():
+        raise RuntimeError("rpc down")
+
+    engine.chain.block = unreadable
+    _run(engine, monkeypatch)
+    assert sent == [] and engine.stalled_rounds == []
