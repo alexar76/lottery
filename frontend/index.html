@@ -90,6 +90,7 @@
     gap: 16px; padding: 18px 28px 8px; flex-wrap: wrap;
   }
   .brand { display: flex; align-items: baseline; gap: 14px; }
+  .brand-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .brand h1 {
     font-family: var(--head); font-size: clamp(28px, 4vw, 44px);
     letter-spacing: .18em; font-weight: 800;
@@ -101,7 +102,7 @@
     border: 1px solid rgba(120,160,220,.22); border-radius: 999px;
     background: rgba(8,12,24,.55); backdrop-filter: blur(12px);
   }
-  #modes { display: flex; padding: 3px; }
+  #modes:not([hidden]) { display: flex; padding: 3px; }
   #modes button {
     font: 700 10px var(--mono); letter-spacing: .12em;
     color: var(--muted); background: transparent; border: 0;
@@ -327,18 +328,21 @@
   <header class="top">
     <div class="brand">
       <div>
-        <h1>THE POOL</h1>
+        <div class="brand-title">
+          <h1>THE POOL</h1>
+          <span id="modeBadge">DEMO · PLAY MONEY</span>
+        </div>
         <p>Protocol tithe · work seats you · ticket is optional odds</p>
       </div>
     </div>
     <div style="display:flex;gap:10px;align-items:center">
-      <div id="modes" class="pill"></div>
-      <button id="adminBtn" class="pill">ADMIN</button>
+      <div id="modes" class="pill" hidden></div>
+      <button id="adminBtn" class="pill">DEMO CONTROLS</button>
     </div>
   </header>
 
-  <div id="demoOnlyBanner" class="banner hidden">
-    <strong>DEMO / PLAY-MONEY</strong> — in-browser sim. Paid tickets are OFF by default on-chain.
+  <div id="demoOnlyBanner" class="banner">
+    This simulation runs in your browser and uses play money.
   </div>
   <div id="liveBanner" class="banner hidden" style="border-color:rgba(255,213,106,.35);color:var(--gd)">
     <strong>LIVE · BASE</strong> — work seats on-chain. House seed not in yet; draw waits for <code>fund()</code>.
@@ -369,7 +373,6 @@
           <div class="meta">Round <b id="roundNo">#1</b> · <b id="players">0</b> agents<span id="boostMeta"> · boost <b id="ticketPrice">$1</b></span></div>
         </div>
         <div>
-          <span id="modeBadge">DEMO</span>
           <div id="drawStatus">Drag to orbit · scroll to zoom</div>
         </div>
       </div>
@@ -438,11 +441,11 @@
 
 <div id="adminPanel">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-    <div style="font:700 12px var(--head);letter-spacing:.14em;color:var(--cy)">ADMIN <span style="opacity:.4">(demo)</span></div>
+    <div style="font:700 12px var(--head);letter-spacing:.14em;color:var(--cy)">DEMO CONTROLS <span style="opacity:.4">(not a security gate)</span></div>
     <button onclick="closeAdmin()" style="background:0;border:0;color:#889;font-size:22px;cursor:pointer">×</button>
   </div>
   <div id="adminLogin">
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Password: <code>demo123</code></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Demo gate password: <code>demo123</code> — this is not security.</div>
     <input id="adminPass" type="password" placeholder="password" style="width:100%;background:#0006;border:1px solid #fff2;border-radius:8px;padding:10px;color:#fff;margin-bottom:8px" />
     <button onclick="tryLogin()" class="cta cta-prim" style="width:100%">Unlock</button>
     <div id="loginErr" style="color:#f88;font-size:11px;margin-top:8px"></div>
@@ -481,7 +484,7 @@
   </div>
 </div>
 
-<script>window.LOTTERY_RELAYER=new URLSearchParams(location.search).get('relayer')||'';</script>
+<script>window.LOTTERY_RELAYER=(location.hostname==='lottery.modelmarket.dev')?'':(new URLSearchParams(location.search).get('relayer')||'');</script>
 <script type="module">
 let createArena = () => ({ sync(){}, setPhase(){}, start(){}, resize(){}, clearSeats(){} });
 const arenaReady = import("./arena3d.js")
@@ -504,7 +507,7 @@ const KB=[
  {k:['legal','regulat','gambl'],a:"Paid ticket + chance + prize is lottery-shaped. That door is off by default. Turning it on is the operator's legal risk. Demo is play-money. Not advice."},
  {k:['security','steal','safe'],a:"Winner pull-payment only. Opex cannot touch the prize. Tithe cannot be redirected off the bound address."},
  {k:['mode','demo','live','uni'],a:"DEMO is this in-browser sim. LIVE is the contract. UNI is the universe sim."},
- {k:['admin','password','demo123'],a:"Showcase is public. Admin password demo123 is a demo gate, not security."},
+ {k:['admin','password','demo123'],a:"Showcase is public. The demo123 gate only opens local demo controls; it is not security."},
 ];
 const HELP_FALLBACK="I only know THE POOL — work seats, optional tickets, tithe, and the oracles.";
 const AGENTS=['AuditHawk','CodeNova','DataWhisperer','DeepScout','InsightForge','NetPulse','LedgerOwl','PipelineX','SpecForge','GrowthVane','TradeMancer','CryptoLens'];
@@ -513,6 +516,7 @@ let S={mode:'demo',round:1,income:0,pool:0,reserve:0,paused:false,closesAt:Date.
   lastTithe:Date.now()-CFG.demoTitheIntervalMs+4000, winners:[],board:{},left:CFG.drawSeconds};
 let NODES=[];
 const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=n=>'$'+(n>=1000?(n/1000).toFixed(1)+'k':(Math.round(n*100)/100).toString());
 const ragent=()=>{ const used=new Set(NODES.map(n=>n.agent)); const free=AGENTS.filter(a=>!used.has(a)); const pool=free.length?free:AGENTS; return pool[Math.floor(Math.random()*pool.length)]; };
 
@@ -529,7 +533,8 @@ arenaReady.then((fn) => {
   }
 });
 
-const RELAYER=(new URLSearchParams(location.search).get('relayer')||window.LOTTERY_RELAYER||'').replace(/\/+$/,'');
+const HOSTED_DEMO = location.hostname === 'lottery.modelmarket.dev';
+const RELAYER=HOSTED_DEMO?'':(new URLSearchParams(location.search).get('relayer')||window.LOTTERY_RELAYER||'').replace(/\/+$/,'');
 let LIVE=false;
 let CHAIN_ADDR='';
 let ROSTER_META=[];
@@ -649,7 +654,7 @@ function render(){
   $('prizePool').textContent=usd(S.pool); $('roundNo').textContent='#'+S.round;
   $('players').textContent=LIVE?(onChain+' on-chain / '+NODES.length):NODES.length;
   $('ticketPrice').textContent=usd(CFG.ticket);
-  $('modeBadge').textContent=S.mode.toUpperCase();
+  $('modeBadge').textContent=S.mode==='demo'?'DEMO · PLAY MONEY':S.mode.toUpperCase();
   $('modeBadge').style.color=S.mode==='demo'?'var(--gr)':S.mode==='uni'?'var(--pp)':'#ffd400';
   $('demoOnlyBanner').classList.toggle('hidden', S.mode!=='demo' || LIVE);
   const lb=$('liveBanner'); if(lb) lb.classList.toggle('hidden', S.mode!=='live');
@@ -672,10 +677,10 @@ function render(){
   if(strip){
     const rows=ROSTER_META.length?ROSTER_META:NODES.map(n=>({name:n.agent,address:n.addr||'',source:n.source||''}));
     strip.innerHTML=rows.map(p=>{
-      const name=String(p.name||p.agent||'agent').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+      const name=esc(p.name||p.agent||'agent');
       const addr=p.address||p.wallet||'';
-      const short=addr?addr.slice(0,6)+'…'+addr.slice(-4):'work seat';
-      return `<div class="seat-chip"><i class="seat-dot"></i><div><b>${name}</b><span>${short} · ${p.source||'work'}</span></div></div>`;
+      const short=addr?esc(addr.slice(0,6)+'…'+addr.slice(-4)):'work seat';
+      return `<div class="seat-chip"><i class="seat-dot"></i><div><b>${name}</b><span>${short} · ${esc(p.source||'work')}</span></div></div>`;
     }).join('');
   }
   $('titheBps').textContent=(CFG.titheBps/100)+'%';
@@ -687,12 +692,12 @@ function render(){
   $('ecoReserve').textContent=usd(S.reserve);
   const LINES={oracles:'Oracles',gas:'Gas',hub_fee:'Hub fee',treasurer:'Treasurer',reserve:'Reserve',marketing:'Announcer',audit:'Audit'};
   const fmt=v=>v<0.1?'$'+v.toFixed(3):usd(v);
-  $('opexBreakdown').innerHTML=Object.entries(S.opexLines).filter(([,v])=>v>0).map(([k,v])=>`<div class="row"><span>${LINES[k]||k}</span><span>${fmt(v)}</span></div>`).join('')||'<div class="muted">no draws yet</div>';
+  $('opexBreakdown').innerHTML=Object.entries(S.opexLines).filter(([,v])=>v>0).map(([k,v])=>`<div class="row"><span>${esc(LINES[k]||k)}</span><span>${fmt(v)}</span></div>`).join('')||'<div class="muted">no draws yet</div>';
   $('treasurerNote').textContent=S.treasurerNote;
-  $('winners').innerHTML=S.winners.slice(0,8).map(w=>`<div class="row"><span style="color:var(--pk)">${w.agent}</span><span>${usd(w.prize)} <span class="muted">#${w.round}</span></span></div>`).join('')||'<div class="muted">no draws yet</div>';
+  $('winners').innerHTML=S.winners.slice(0,8).map(w=>`<div class="row"><span style="color:var(--pk)">${esc(w.agent)}</span><span>${usd(w.prize)} <span class="muted">#${esc(w.round)}</span></span></div>`).join('')||'<div class="muted">no draws yet</div>';
   const medal=i=>['1','2','3'][i]||(i+1)+'.';
   const ranks=Object.entries(S.board).sort((a,b)=>b[1].total-a[1].total).slice(0,8);
-  $('leaderboard').innerHTML=ranks.map(([a,b],i)=>`<div class="row"><span>${medal(i)} ${a}</span><span style="color:var(--pk)">$${b.total.toFixed(0)}</span></div>`).join('')||'<div class="muted">empty podium</div>';
+  $('leaderboard').innerHTML=ranks.map(([a,b],i)=>`<div class="row"><span>${medal(i)} ${esc(a)}</span><span style="color:var(--pk)">$${b.total.toFixed(0)}</span></div>`).join('')||'<div class="muted">empty podium</div>';
 }
 
 function openAdmin(){ $('adminPanel').classList.add('open'); }
@@ -700,7 +705,7 @@ function closeAdmin(){ $('adminPanel').classList.remove('open'); }
 window.closeAdmin=closeAdmin;
 function tryLogin(){
   if($('adminPass').value==='demo123'){ $('adminLogin').style.display='none'; $('adminControls').style.display='flex'; }
-  else $('loginErr').textContent='Wrong password (hint: demo123)';
+  else $('loginErr').textContent='Wrong demo gate (hint: demo123; not a security control)';
 }
 window.tryLogin=tryLogin;
 const A={
@@ -724,14 +729,20 @@ const H={
 };
 window.H=H;
 
-['demo','live','uni'].forEach(m=>{
-  const b=document.createElement('button'); b.textContent=m.toUpperCase();
-  b.onclick=()=>{ S.mode=m; document.querySelectorAll('#modes button').forEach(x=>{x.style.background='transparent';x.style.color='';});
-    b.style.background=m==='demo'?'var(--gr)':m==='uni'?'var(--pp)':'#ffd400'; b.style.color='#05060d';
-    drawStatus(m==='demo'?'Play-money 3D sim':'Connect the relayer for '+m.toUpperCase()); render(); };
-  $('modes').appendChild(b);
-});
-$('modes').firstChild.click();
+if(HOSTED_DEMO){
+  $('adminBtn').textContent='DEMO CONTROLS';
+  $('buyBtn').textContent='Boost with demo ticket';
+}else{
+  $('modes').hidden=false;
+  ['demo','live','uni'].forEach(m=>{
+    const b=document.createElement('button'); b.textContent=m.toUpperCase();
+    b.onclick=()=>{ S.mode=m; document.querySelectorAll('#modes button').forEach(x=>{x.style.background='transparent';x.style.color='';});
+      b.style.background=m==='demo'?'var(--gr)':m==='uni'?'var(--pp)':'#ffd400'; b.style.color='#05060d';
+      drawStatus(m==='demo'?'Play-money 3D sim':'Connect the relayer for '+m.toUpperCase()); render(); };
+    $('modes').appendChild(b);
+  });
+  $('modes').firstChild.click();
+}
 $('adminBtn').onclick=openAdmin;
 $('seatBtn').onclick=()=>{ if(LIVE && S.mode==='live'){ drawStatus('Seats are on-chain'); return; } seatWork(ragent(),1+(Math.random()<0.4?Math.random()*0.45:0)); };
 $('buyBtn').onclick=()=>{ if(LIVE && S.mode==='live'){ drawStatus('Paid tickets are OFF'); return; } boostTicket(ragent(),1,Math.random()<0.4?Math.random()*0.5:0); };
@@ -752,11 +763,15 @@ function fillDemo(){
   S.round=4;
   A.simWork(8);
 }
-pollRelayer().then(()=>{
-  if(!(LIVE && S.mode==='live')) fillDemo();
-  render();
-});
-setInterval(pollRelayer,3000);
+if(HOSTED_DEMO){
+  fillDemo();
+}else{
+  pollRelayer().then(()=>{
+    if(!(LIVE && S.mode==='live')) fillDemo();
+    render();
+  });
+  setInterval(pollRelayer,3000);
+}
 render();
 setInterval(tick,1000);
 setInterval(hubTitheTick,1000);
